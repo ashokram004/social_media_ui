@@ -1,12 +1,16 @@
-import { configureStore } from '@reduxjs/toolkit'
-import authReducer from './authSlice'
-import profileReducer from './profileSlice'
-import relationshipsReducer from './relationshipsSlice'
+import { combineReducers, createStore } from 'redux'
+import authReducer from './reducers/authReducer'
+import profileReducer from './reducers/profileReducer'
+import relationshipsReducer from './reducers/relationshipsReducer'
+import usersReducer from './reducers/usersReducer'
+import postsReducer from './reducers/postsReducer'
 
-export const store = configureStore({
-  reducer: {
-    auth: authReducer,
-    profile: profileReducer,
-    relationships: relationshipsReducer,
-  },
+const rootReducer = combineReducers({
+  auth: authReducer,
+  profile: profileReducer,
+  relationships: relationshipsReducer,
+  users: usersReducer,
+  posts: postsReducer,
 })
+
+export const store = createStore(rootReducer)

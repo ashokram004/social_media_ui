@@ -9,14 +9,17 @@ import {
   getFollowing,
   getUserById,
   getUserByUsername,
+  getUsers,
   loginUser,
   registerUser,
   unfollowUser,
   updateUserProfile,
 } from './api/userApi'
-import { setUser, clearUser } from './store/authSlice'
-import { setSelectedProfile, clearSelectedProfile } from './store/profileSlice'
-import { setFollowingIds, setFollowerIds, clearRelationships } from './store/relationshipsSlice'
+import { setUser, clearUser } from './store/actions/authActions'
+import { setSelectedProfile, clearSelectedProfile } from './store/actions/profileActions'
+import { setFollowingIds, setFollowerIds, clearRelationships } from './store/actions/relationshipsActions'
+import { setUsers, setSelectedProfileId, clearSelectedProfileId } from './store/actions/usersActions'
+import { setPosts, setPostsLoading, setPostsError } from './store/actions/postsActions'
 
 const normalizeUserPayload = (user) => ({
   username: user.username || user.displayName?.toLowerCase().replace(/\s+/g, ''),
@@ -33,6 +36,7 @@ function App() {
   const selectedProfile = useSelector((state) => state.profile.selectedProfile)
   const followingIds = useSelector((state) => state.relationships.followingIds)
   const followerIds = useSelector((state) => state.relationships.followerIds)
+  const usersById = useSelector((state) => state.users.byId)
 
   const [authMode, setAuthMode] = useState('login')
   const [searchInitialTab, setSearchInitialTab] = useState('all')
@@ -62,6 +66,19 @@ function App() {
       dispatch(setFollowingIds([]))
     }
   }
+
+  useEffect(() => {
+    const loadUsers = async () => {
+      try {
+        const response = await getUsers()
+        dispatch(setUsers(response?.data || []))
+      } catch (error) {
+        dispatch(setUsers([]))
+      }
+    }
+
+    loadUsers()
+  }, [dispatch])
 
   useEffect(() => {
     if (currentUser?.id) {
@@ -163,6 +180,7 @@ function App() {
       }
 
       dispatch(clearSelectedProfile())
+      dispatch(clearSelectedProfileId())
       dispatch(setUser(loggedInUser))
       navigate('/')
     } catch (err) {

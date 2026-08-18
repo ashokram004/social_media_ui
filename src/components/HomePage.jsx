@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useSelector } from 'react-redux'
 import {
   addComment,
   createPost,
@@ -10,11 +11,10 @@ import {
   sharePost,
   updatePost,
 } from '../api/postApi'
-import { getUsers } from '../api/userApi'
 
 function HomePage({ user, followingIds = [], onLogout, onOpenProfile, onOpenSearch }) {
   const [posts, setPosts] = useState([])
-  const [userMap, setUserMap] = useState({})
+  const userMap = useSelector((state) => state.users.byId || {})
   const [commentsByPost, setCommentsByPost] = useState({})
   const [commentDrafts, setCommentDrafts] = useState({})
   const [likesByPost, setLikesByPost] = useState({})
@@ -36,14 +36,7 @@ function HomePage({ user, followingIds = [], onLogout, onOpenProfile, onOpenSear
       setLoading(true)
 
       try {
-        const [usersResponse, postsResponse] = await Promise.all([getUsers(), getPosts()])
-        const nextUserMap = {}
-
-        ;(usersResponse?.data || []).forEach((person) => {
-          nextUserMap[Number(person.id)] = person
-        })
-
-        setUserMap(nextUserMap)
+        const postsResponse = await getPosts()
 
         const normalizedPosts = (postsResponse?.data || []).map((post) => ({
           ...post,

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useSelector } from 'react-redux'
 import {
   addComment,
   deletePost,
@@ -9,7 +10,7 @@ import {
   sharePost,
   updatePost,
 } from '../api/postApi'
-import { getFollowers, getFollowing, getUsers } from '../api/userApi'
+import { getFollowers, getFollowing } from '../api/userApi'
 
 function ProfilePage({
   currentUser,
@@ -30,7 +31,7 @@ function ProfilePage({
   const [commentsByPost, setCommentsByPost] = useState({})
   const [commentDrafts, setCommentDrafts] = useState({})
   const [likesByPost, setLikesByPost] = useState({})
-  const [userMap, setUserMap] = useState({})
+  const userMap = useSelector((state) => state.users.byId || {})
   const [selectedLikesPost, setSelectedLikesPost] = useState(null)
   const [relationshipList, setRelationshipList] = useState(null)
   const [followersUsers, setFollowersUsers] = useState([])
@@ -107,31 +108,20 @@ function ProfilePage({
     const fetchUsersAndPosts = async () => {
       if (!activeUser?.id) {
         setPosts([])
-        setUserMap({})
         return
       }
 
       setLoadingPosts(true)
 
       try {
-        const [usersResponse, postsResponse] = await Promise.all([
-          getUsers(),
-          getPostsByUser(activeUser.id),
-        ])
-
-        const nextUserMap = {}
-        ;(usersResponse?.data || []).forEach((person) => {
-          nextUserMap[Number(person.id)] = person
-        })
+        const postsResponse = await getPostsByUser(activeUser.id)
 
         const sortedPosts = [...(postsResponse?.data || [])].sort((a, b) => {
           return (new Date(b.createdAt || 0).getTime() || 0) - (new Date(a.createdAt || 0).getTime() || 0)
         })
 
-        setUserMap(nextUserMap)
         setPosts(sortedPosts)
       } catch (error) {
-        setUserMap({})
         setPosts([])
       } finally {
         setLoadingPosts(false)

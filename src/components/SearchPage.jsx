@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
+import { useSelector } from 'react-redux'
 import { deletePost, searchPosts, updatePost } from '../api/postApi'
-import { getUsers, searchUsers } from '../api/userApi'
+import { searchUsers } from '../api/userApi'
 
 function SearchPage({ user, onBack, onOpenProfile, onLogout, onFollowToggle, isFollowingUser, isFollowedByUser, initialTab = 'all' }) {
   const [search, setSearch] = useState('')
   const [tab, setTab] = useState(initialTab)
   const [userResults, setUserResults] = useState([])
   const [postResults, setPostResults] = useState([])
+  const userMap = useSelector((state) => state.users.byId || {})
+  const allUsers = useSelector((state) => (state.users.allIds || []).map((id) => state.users.byId[id]).filter(Boolean))
   const [loading, setLoading] = useState(false)
   const [openPostMenuId, setOpenPostMenuId] = useState(null)
   const [editingPostId, setEditingPostId] = useState(null)
@@ -22,8 +25,7 @@ function SearchPage({ user, onBack, onOpenProfile, onLogout, onFollowToggle, isF
         if (tab === 'users') {
           setLoading(true)
           try {
-            const response = await getUsers()
-            setUserResults(response?.data || [])
+            setUserResults(allUsers)
             setPostResults([])
           } catch (error) {
             setUserResults([])
@@ -75,7 +77,7 @@ function SearchPage({ user, onBack, onOpenProfile, onLogout, onFollowToggle, isF
 
     const timeout = setTimeout(fetchResults, 250)
     return () => clearTimeout(timeout)
-  }, [search, tab])
+  }, [search, tab, allUsers])
 
   const renderUserCard = (person) => {
     const isOwnProfile = person.username === user?.username
@@ -185,16 +187,19 @@ function SearchPage({ user, onBack, onOpenProfile, onLogout, onFollowToggle, isF
   }
 
   const renderPostCard = (post) => {
+    const author = userMap[Number(post.authorId)] || {}
+    const authorName = author.displayName || author.username || post.authorName || 'User'
+    const authorUsername = author.username || post.authorUsername || 'user'
     const isOwnPost = Number(post.authorId) === Number(user?.id)
 
     return (
       <article key={post.id} className="search-post-card">
         <div className="search-post-header">
           <div className="search-post-header-main">
-            <div className="avatar small">{(post.authorName || 'U').slice(0, 2).toUpperCase()}</div>
+            <div className="avatar small">{authorName.slice(0, 2).toUpperCase()}</div>
             <div>
-              <h4>{post.authorName || 'User'}</h4>
-              <p>@{post.authorUsername || 'user'} · {post.createdAt ? new Date(post.createdAt).toLocaleString() : 'Today'}</p>
+              <h4>{authorName}</h4>
+              <p>@{authorUsername} · {post.createdAt ? new Date(post.createdAt).toLocaleString() : 'Today'}</p>
             </div>
           </div>
 
@@ -250,6 +255,11 @@ function SearchPage({ user, onBack, onOpenProfile, onLogout, onFollowToggle, isF
           <>
             <p className="post-content">{post.content}</p>
             {post.imageUrl ? <img className="post-image" src={post.imageUrl} alt="Post attachment" /> : null}
+            <div className="post-actions">
+              <span>♥ {Number(post.likesCount || 0)}</span>
+              <span>💬 {Number(post.commentsCount || 0)}</span>
+              <span>↻ {Number(post.sharesCount || 0)}</span>
+            </div>
           </>
         )}
       </article>
