@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { searchPosts } from '../api/postApi'
+import { deletePost, searchPosts, updatePost } from '../api/postApi'
 import { getUsers, searchUsers } from '../api/userApi'
 
 function SearchPage({ user, onBack, onOpenProfile, onLogout, onFollowToggle, isFollowingUser, isFollowedByUser, initialTab = 'all' }) {
@@ -8,6 +8,9 @@ function SearchPage({ user, onBack, onOpenProfile, onLogout, onFollowToggle, isF
   const [userResults, setUserResults] = useState([])
   const [postResults, setPostResults] = useState([])
   const [loading, setLoading] = useState(false)
+  const [openPostMenuId, setOpenPostMenuId] = useState(null)
+  const [editingPostId, setEditingPostId] = useState(null)
+  const [editDraft, setEditDraft] = useState({ content: '', imageUrl: '' })
 
   useEffect(() => {
     setTab(initialTab)
@@ -108,19 +111,150 @@ function SearchPage({ user, onBack, onOpenProfile, onLogout, onFollowToggle, isF
     )
   }
 
-  const renderPostCard = (post) => (
-    <article key={post.id} className="search-post-card">
-      <div className="search-post-header">
-        <div className="avatar small">{(post.authorName || 'U').slice(0, 2).toUpperCase()}</div>
-        <div>
-          <h4>{post.authorName || 'User'}</h4>
-          <p>@{post.authorUsername || 'user'} · {post.createdAt ? new Date(post.createdAt).toLocaleString() : 'Today'}</p>
+  const startEditPost = (post) => {
+    setEditingPostId(Number(post.id))
+    setEditDraft({
+      content: post.content || '',
+      imageUrl: post.imageUrl || '',
+    })
+    setOpenPostMenuId(null)
+  }
+
+  const handleDeletePost = async (postId) => {
+    if (!postId) {
+      return
+    }
+
+    try {
+      await deletePost(postId)
+      setPostResults((currentPosts) => currentPosts.filter((post) => Number(post.id) !== Number(postId)))
+      setOpenPostMenuId(null)
+      if (editingPostId === Number(postId)) {
+        setEditingPostId(null)
+        setEditDraft({ content: '', imageUrl: '' })
+      }
+    } catch (error) {
+      console.error('Delete search post failed:', error)
+    }
+  }
+
+  const handleUpdatePost = async (postId) => {
+    if (!postId) {
+      return
+    }
+
+    const nextContent = editDraft.content.trim()
+    const nextImageUrl = editDraft.imageUrl.trim()
+
+    if (!nextContent && !nextImageUrl) {
+      return
+    }
+
+    try {
+      const response = await updatePost(postId, {
+        content: nextContent,
+        imageUrl: nextImageUrl,
+      })
+
+      const updatedPost = response?.data || {
+        content: nextContent,
+        imageUrl: nextImageUrl,
+      }
+
+      setPostResults((currentPosts) =>
+        currentPosts.map((post) => {
+          if (Number(post.id) !== Number(postId)) {
+            return post
+          }
+
+          return {
+            ...post,
+            ...updatedPost,
+            content: updatedPost.content ?? post.content,
+            imageUrl: updatedPost.imageUrl ?? post.imageUrl,
+          }
+        }),
+      )
+
+      setEditingPostId(null)
+      setEditDraft({ content: '', imageUrl: '' })
+      setOpenPostMenuId(null)
+    } catch (error) {
+      console.error('Update search post failed:', error)
+    }
+  }
+
+  const renderPostCard = (post) => {
+    const isOwnPost = Number(post.authorId) === Number(user?.id)
+
+    return (
+      <article key={post.id} className="search-post-card">
+        <div className="search-post-header">
+          <div className="search-post-header-main">
+            <div className="avatar small">{(post.authorName || 'U').slice(0, 2).toUpperCase()}</div>
+            <div>
+              <h4>{post.authorName || 'User'}</h4>
+              <p>@{post.authorUsername || 'user'} · {post.createdAt ? new Date(post.createdAt).toLocaleString() : 'Today'}</p>
+            </div>
+          </div>
+
+          {isOwnPost ? (
+            <div className="post-menu-wrapper">
+              <button
+                type="button"
+                className="post-menu-button"
+                onClick={() => setOpenPostMenuId((current) => (current === Number(post.id) ? null : Number(post.id)))}
+                title="Post options"
+              >
+                ⋮
+              </button>
+
+              {openPostMenuId === Number(post.id) ? (
+                <div className="post-menu">
+                  <button type="button" onClick={() => startEditPost(post)}>
+                    Update
+                  </button>
+                  <button type="button" onClick={() => handleDeletePost(post.id)}>
+                    Delete
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </div>
-      </div>
-      <p className="post-content">{post.content}</p>
-      {post.imageUrl ? <img className="post-image" src={post.imageUrl} alt="Post attachment" /> : null}
-    </article>
-  )
+
+        {editingPostId === Number(post.id) ? (
+          <div className="edit-post-form">
+            <textarea
+              rows="3"
+              value={editDraft.content}
+              onChange={(event) => setEditDraft((current) => ({ ...current, content: event.target.value }))}
+              placeholder="Write something..."
+            />
+            <input
+              type="text"
+              value={editDraft.imageUrl}
+              onChange={(event) => setEditDraft((current) => ({ ...current, imageUrl: event.target.value }))}
+              placeholder="Image URL (optional)"
+            />
+            <div className="edit-post-actions">
+              <button type="button" className="primary-btn small-btn" onClick={() => handleUpdatePost(post.id)}>
+                Save
+              </button>
+              <button type="button" className="secondary-btn small-btn" onClick={() => setEditingPostId(null)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <p className="post-content">{post.content}</p>
+            {post.imageUrl ? <img className="post-image" src={post.imageUrl} alt="Post attachment" /> : null}
+          </>
+        )}
+      </article>
+    )
+  }
 
   return (
     <div className="search-page">

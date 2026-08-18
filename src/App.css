@@ -941,8 +941,15 @@
 .search-post-header {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
   margin-bottom: 12px;
+}
+
+.search-post-header-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .search-post-header h4 {

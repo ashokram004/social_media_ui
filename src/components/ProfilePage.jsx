@@ -122,8 +122,13 @@ function ProfilePage({
         ;(usersResponse?.data || []).forEach((person) => {
           nextUserMap[Number(person.id)] = person
         })
+
+        const sortedPosts = [...(postsResponse?.data || [])].sort((a, b) => {
+          return (new Date(b.createdAt || 0).getTime() || 0) - (new Date(a.createdAt || 0).getTime() || 0)
+        })
+
         setUserMap(nextUserMap)
-        setPosts(postsResponse?.data || [])
+        setPosts(sortedPosts)
       } catch (error) {
         setUserMap({})
         setPosts([])
@@ -299,7 +304,11 @@ function ProfilePage({
 
     try {
       await deletePost(postId)
-      setPosts((currentPosts) => currentPosts.filter((post) => Number(post.id) !== Number(postId)))
+      setPosts((currentPosts) =>
+        [...currentPosts]
+          .filter((post) => Number(post.id) !== Number(postId))
+          .sort((a, b) => (new Date(b.createdAt || 0).getTime() || 0) - (new Date(a.createdAt || 0).getTime() || 0)),
+      )
       setCommentsByPost((currentComments) => {
         const nextComments = { ...currentComments }
         delete nextComments[postId]
@@ -339,18 +348,20 @@ function ProfilePage({
       }
 
       setPosts((currentPosts) =>
-        currentPosts.map((post) => {
-          if (Number(post.id) !== Number(postId)) {
-            return post
-          }
+        [...currentPosts]
+          .map((post) => {
+            if (Number(post.id) !== Number(postId)) {
+              return post
+            }
 
-          return {
-            ...post,
-            ...updatedPost,
-            content: updatedPost.content ?? post.content,
-            imageUrl: updatedPost.imageUrl ?? post.imageUrl,
-          }
-        }),
+            return {
+              ...post,
+              ...updatedPost,
+              content: updatedPost.content ?? post.content,
+              imageUrl: updatedPost.imageUrl ?? post.imageUrl,
+            }
+          })
+          .sort((a, b) => (new Date(b.createdAt || 0).getTime() || 0) - (new Date(a.createdAt || 0).getTime() || 0)),
       )
 
       setEditingPostId(null)
