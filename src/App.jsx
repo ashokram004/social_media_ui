@@ -1,11 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import './App.css'
-import AuthPage from './components/AuthPage'
-import HomePage from './components/HomePage'
-import ProfilePage from './components/ProfilePage'
-import SearchPage from './components/SearchPage'
+import AppRouter from './router/AppRouter'
 import {
   followUser,
   getFollowers,
@@ -266,151 +263,33 @@ function App() {
     navigate('/login')
   }
 
-  const ProfileScreen = () => {
-    const { userId } = useParams()
-
-    useEffect(() => {
-      if (!currentUser) {
-        return
-      }
-
-      const routeUserId = userId ? Number(userId) : null
-
-      if (!routeUserId || routeUserId === Number(currentUser.id)) {
-        dispatch(clearSelectedProfile())
-        return
-      }
-
-      const fetchProfile = async () => {
-        try {
-          const response = await getUserById(routeUserId)
-          const nextProfile = response?.data || currentUser
-          const isSameProfile = selectedProfile && Number(selectedProfile.id) === Number(nextProfile.id)
-
-          if (!isSameProfile) {
-            dispatch(setSelectedProfile(nextProfile))
-          }
-        } catch (error) {
-          if (!selectedProfile || Number(selectedProfile.id) !== Number(currentUser.id)) {
-            dispatch(setSelectedProfile(currentUser))
-          }
-        }
-      }
-
-      fetchProfile()
-    }, [currentUser?.id, userId, dispatch])
-
-    const displayUser =
-      userId && Number(userId) !== Number(currentUser?.id)
-        ? selectedProfile || currentUser
-        : currentUser
-
-    return (
-      <ProfilePage
-        currentUser={currentUser}
-        displayUser={displayUser}
-        onBack={() => navigate('/')}
-        onOpenProfile={openProfile}
-        onOpenSearch={() => {
-          dispatch(clearSelectedProfile())
-          navigate('/search')
-        }}
-        onLogout={handleLogout}
-        onUpdateProfile={handleUpdateProfile}
-        onFollowToggle={toggleFollow}
-        isFollowing={isFollowingUser(displayUser)}
-        isFollowedBy={isFollowedByUser(displayUser)}
-        isFollowingUser={isFollowingUser}
-        isFollowedByUser={isFollowedByUser}
-      />
-    )
-  }
-
   return (
     <div className="app-shell">
-      <Routes>
-        <Route
-          path="/login"
-          element={
-            currentUser ? (
-              <Navigate to="/" replace />
-            ) : (
-              <AuthPage
-                authMode={authMode}
-                onModeChange={setAuthMode}
-                onLogin={handleLogin}
-                onRegister={handleRegister}
-                loading={loading}
-                error={error}
-              />
-            )
-          }
-        />
-        <Route
-          path="/register"
-          element={
-            currentUser ? (
-              <Navigate to="/" replace />
-            ) : (
-              <AuthPage
-                authMode={authMode}
-                onModeChange={setAuthMode}
-                onLogin={handleLogin}
-                onRegister={handleRegister}
-                loading={loading}
-                error={error}
-              />
-            )
-          }
-        />
-        <Route
-          path="/"
-          element={
-            currentUser ? (
-              <HomePage
-                user={currentUser}
-                followingIds={followingIds}
-                onLogout={handleLogout}
-                onOpenProfile={(profileUser) => openProfile(profileUser || currentUser)}
-                onOpenSearch={(tab = 'all') => {
-                  setSearchInitialTab(tab)
-                  navigate('/search')
-                }}
-              />
-            ) : (
-              <Navigate to="/login" replace />
-            )
-          }
-        />
-        <Route
-          path="/search"
-          element={
-            currentUser ? (
-              <SearchPage
-                user={currentUser}
-                onBack={() => navigate('/')}
-                onOpenProfile={openProfile}
-                onLogout={handleLogout}
-                onFollowToggle={toggleFollow}
-                isFollowingUser={isFollowingUser}
-                isFollowedByUser={isFollowedByUser}
-                initialTab={searchInitialTab}
-              />
-            ) : (
-              <Navigate to="/login" replace />
-            )
-          }
-        />
-        <Route
-          path="/profile"
-          element={currentUser ? <ProfileScreen /> : <Navigate to="/login" replace />}
-        />
-        <Route
-          path="/profile/:userId"
-          element={currentUser ? <ProfileScreen /> : <Navigate to="/login" replace />}
-        />
-        <Route path="*" element={<Navigate to={currentUser ? '/' : '/login'} replace />} />
-      </Routes>
+      <AppRouter
+        currentUser={currentUser}
+        followingIds={followingIds}
+        authMode={authMode}
+        searchInitialTab={searchInitialTab}
+        loading={loading}
+        error={error}
+        onModeChange={setAuthMode}
+        onLogin={handleLogin}
+        onRegister={handleRegister}
+        onLogout={handleLogout}
+        onOpenProfile={openProfile}
+        onOpenSearch={(tab = 'all') => {
+          setSearchInitialTab(tab)
+          navigate('/search')
+        }}
+        onBackHome={() => navigate('/')}
+        onFollowToggle={toggleFollow}
+        isFollowingUser={isFollowingUser}
+        isFollowedByUser={isFollowedByUser}
+        onUpdateProfile={handleUpdateProfile}
+        selectedProfile={selectedProfile}
+        handleProfileScreenBack={() => navigate('/')}
+        handleClearSelectedProfile={() => dispatch(clearSelectedProfile())}
+      />
     </div>
   )
 }
