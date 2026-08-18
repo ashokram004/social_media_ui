@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   addComment,
   deletePost,
@@ -46,6 +46,7 @@ function ProfilePage({
   const [openPostMenuId, setOpenPostMenuId] = useState(null)
   const [editingPostId, setEditingPostId] = useState(null)
   const [editDraft, setEditDraft] = useState({ content: '', imageUrl: '' })
+  const lastFetchedRelationshipUserId = useRef(null)
 
   const activeUser = displayUser || currentUser
   const isOwnProfile = Number(activeUser?.id) === Number(currentUser?.id)
@@ -141,6 +142,15 @@ function ProfilePage({
   }, [activeUser?.id])
 
   useEffect(() => {
+    if (!activeUser?.id) {
+      return
+    }
+
+    if (lastFetchedRelationshipUserId.current === Number(activeUser.id)) {
+      return
+    }
+
+    lastFetchedRelationshipUserId.current = Number(activeUser.id)
     fetchRelationships()
   }, [activeUser?.id])
 

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 
 const initialLoginForm = {
   username: '',
@@ -13,6 +14,7 @@ const initialRegisterForm = {
 }
 
 function AuthPage({ authMode, onModeChange, onLogin, onRegister, loading, error }) {
+  const navigate = useNavigate()
   const [loginForm, setLoginForm] = useState(initialLoginForm)
   const [registerForm, setRegisterForm] = useState(initialRegisterForm)
 
@@ -53,14 +55,20 @@ function AuthPage({ authMode, onModeChange, onLogin, onRegister, loading, error 
           <button
             type="button"
             className={authMode === 'login' ? 'active' : ''}
-            onClick={() => onModeChange('login')}
+            onClick={() => {
+              onModeChange('login')
+              navigate('/login')
+            }}
           >
             Login
           </button>
           <button
             type="button"
             className={authMode === 'register' ? 'active' : ''}
-            onClick={() => onModeChange('register')}
+            onClick={() => {
+              onModeChange('register')
+              navigate('/register')
+            }}
           >
             Register
           </button>

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
+import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import './App.css'
 import AuthPage from './components/AuthPage'
 import HomePage from './components/HomePage'
@@ -29,27 +30,17 @@ const normalizeUserPayload = (user) => ({
 
 function App() {
   const dispatch = useDispatch()
+  const navigate = useNavigate()
+  const location = useLocation()
   const currentUser = useSelector((state) => state.auth.user)
   const selectedProfile = useSelector((state) => state.profile.selectedProfile)
   const followingIds = useSelector((state) => state.relationships.followingIds)
   const followerIds = useSelector((state) => state.relationships.followerIds)
 
-  const displayUser =
-    currentUser && selectedProfile && Number(selectedProfile.id) !== Number(currentUser.id)
-      ? selectedProfile
-      : currentUser
-
-  const [view, setView] = useState('auth')
   const [authMode, setAuthMode] = useState('login')
   const [searchInitialTab, setSearchInitialTab] = useState('all')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-
-  useEffect(() => {
-    if (currentUser) {
-      setView('home')
-    }
-  }, [currentUser])
 
   const loadRelationshipState = async (userId) => {
     if (!userId) {
@@ -81,30 +72,31 @@ function App() {
     }
   }, [currentUser?.id])
 
-  const goToView = (nextView) => {
-    if (nextView === 'profile') {
-      dispatch(clearSelectedProfile())
+  useEffect(() => {
+    if (location.pathname === '/register') {
+      setAuthMode('register')
+      return
     }
-    if (nextView !== 'search') {
-      setSearchInitialTab('all')
-    }
-    setView(nextView)
-  }
+
+    setAuthMode('login')
+  }, [location.pathname])
 
   const openProfile = (profileUser = currentUser) => {
     const targetUser = profileUser || currentUser
 
     if (!targetUser) {
-      setView('auth')
+      navigate('/login')
       return
     }
 
     if (Number(targetUser.id) === Number(currentUser?.id)) {
       dispatch(clearSelectedProfile())
-    } else {
-      dispatch(setSelectedProfile(targetUser))
+      navigate('/profile')
+      return
     }
-    setView('profile')
+
+    dispatch(setSelectedProfile(targetUser))
+    navigate(`/profile/${Number(targetUser.id)}`)
   }
 
   const toggleFollow = async (targetUser) => {
@@ -175,7 +167,7 @@ function App() {
 
       dispatch(clearSelectedProfile())
       dispatch(setUser(loggedInUser))
-      setView('home')
+      navigate('/')
     } catch (err) {
       setError(err?.response?.data?.message || 'Login failed. Please try again.')
     } finally {
@@ -201,7 +193,7 @@ function App() {
 
       dispatch(setUser(nextUser))
       setAuthMode('login')
-      setView('auth')
+      navigate('/login')
     } catch (err) {
       setError(err?.response?.data?.message || 'Registration failed. Please check your values.')
     } finally {
@@ -269,63 +261,156 @@ function App() {
     dispatch(clearSelectedProfile())
     dispatch(clearRelationships())
     localStorage.removeItem('token')
-    setView('auth')
-    setAuthMode('login')
     setError('')
+    setAuthMode('login')
+    navigate('/login')
+  }
+
+  const ProfileScreen = () => {
+    const { userId } = useParams()
+
+    useEffect(() => {
+      if (!currentUser) {
+        return
+      }
+
+      const routeUserId = userId ? Number(userId) : null
+
+      if (!routeUserId || routeUserId === Number(currentUser.id)) {
+        dispatch(clearSelectedProfile())
+        return
+      }
+
+      const fetchProfile = async () => {
+        try {
+          const response = await getUserById(routeUserId)
+          const nextProfile = response?.data || currentUser
+          const isSameProfile = selectedProfile && Number(selectedProfile.id) === Number(nextProfile.id)
+
+          if (!isSameProfile) {
+            dispatch(setSelectedProfile(nextProfile))
+          }
+        } catch (error) {
+          if (!selectedProfile || Number(selectedProfile.id) !== Number(currentUser.id)) {
+            dispatch(setSelectedProfile(currentUser))
+          }
+        }
+      }
+
+      fetchProfile()
+    }, [currentUser?.id, userId, dispatch])
+
+    const displayUser =
+      userId && Number(userId) !== Number(currentUser?.id)
+        ? selectedProfile || currentUser
+        : currentUser
+
+    return (
+      <ProfilePage
+        currentUser={currentUser}
+        displayUser={displayUser}
+        onBack={() => navigate('/')}
+        onOpenProfile={openProfile}
+        onOpenSearch={() => {
+          dispatch(clearSelectedProfile())
+          navigate('/search')
+        }}
+        onLogout={handleLogout}
+        onUpdateProfile={handleUpdateProfile}
+        onFollowToggle={toggleFollow}
+        isFollowing={isFollowingUser(displayUser)}
+        isFollowedBy={isFollowedByUser(displayUser)}
+        isFollowingUser={isFollowingUser}
+        isFollowedByUser={isFollowedByUser}
+      />
+    )
   }
 
   return (
     <div className="app-shell">
-      {view === 'auth' ? (
-        <AuthPage
-          authMode={authMode}
-          onModeChange={setAuthMode}
-          onLogin={handleLogin}
-          onRegister={handleRegister}
-          loading={loading}
-          error={error}
+      <Routes>
+        <Route
+          path="/login"
+          element={
+            currentUser ? (
+              <Navigate to="/" replace />
+            ) : (
+              <AuthPage
+                authMode={authMode}
+                onModeChange={setAuthMode}
+                onLogin={handleLogin}
+                onRegister={handleRegister}
+                loading={loading}
+                error={error}
+              />
+            )
+          }
         />
-      ) : view === 'profile' ? (
-        <ProfilePage
-          currentUser={currentUser}
-          displayUser={displayUser}
-          onBack={goToView}
-          onOpenProfile={openProfile}
-          onOpenSearch={() => {
-            dispatch(clearSelectedProfile())
-            setView('search')
-          }}
-          onLogout={handleLogout}
-          onUpdateProfile={handleUpdateProfile}
-          onFollowToggle={toggleFollow}
-          isFollowing={isFollowingUser(displayUser)}
-          isFollowedBy={isFollowedByUser(displayUser)}
-          isFollowingUser={isFollowingUser}
-          isFollowedByUser={isFollowedByUser}
+        <Route
+          path="/register"
+          element={
+            currentUser ? (
+              <Navigate to="/" replace />
+            ) : (
+              <AuthPage
+                authMode={authMode}
+                onModeChange={setAuthMode}
+                onLogin={handleLogin}
+                onRegister={handleRegister}
+                loading={loading}
+                error={error}
+              />
+            )
+          }
         />
-      ) : view === 'search' ? (
-        <SearchPage
-          user={currentUser}
-          onBack={goToView}
-          onOpenProfile={openProfile}
-          onLogout={handleLogout}
-          onFollowToggle={toggleFollow}
-          isFollowingUser={isFollowingUser}
-          isFollowedByUser={isFollowedByUser}
-          initialTab={searchInitialTab}
+        <Route
+          path="/"
+          element={
+            currentUser ? (
+              <HomePage
+                user={currentUser}
+                followingIds={followingIds}
+                onLogout={handleLogout}
+                onOpenProfile={(profileUser) => openProfile(profileUser || currentUser)}
+                onOpenSearch={(tab = 'all') => {
+                  setSearchInitialTab(tab)
+                  navigate('/search')
+                }}
+              />
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
         />
-      ) : (
-        <HomePage
-          user={currentUser}
-          followingIds={followingIds}
-          onLogout={handleLogout}
-          onOpenProfile={(profileUser) => openProfile(profileUser || currentUser)}
-          onOpenSearch={(tab = 'all') => {
-            setSearchInitialTab(tab)
-            setView('search')
-          }}
+        <Route
+          path="/search"
+          element={
+            currentUser ? (
+              <SearchPage
+                user={currentUser}
+                onBack={() => navigate('/')}
+                onOpenProfile={openProfile}
+                onLogout={handleLogout}
+                onFollowToggle={toggleFollow}
+                isFollowingUser={isFollowingUser}
+                isFollowedByUser={isFollowedByUser}
+                initialTab={searchInitialTab}
+              />
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
         />
-      )}
+        <Route
+          path="/profile"
+          element={currentUser ? <ProfileScreen /> : <Navigate to="/login" replace />}
+        />
+        <Route
+          path="/profile/:userId"
+          element={currentUser ? <ProfileScreen /> : <Navigate to="/login" replace />}
+        />
+        <Route path="*" element={<Navigate to={currentUser ? '/' : '/login'} replace />} />
+      </Routes>
     </div>
   )
 }
