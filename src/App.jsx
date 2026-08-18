@@ -290,6 +290,7 @@ function App() {
         searchInitialTab={searchInitialTab}
         loading={loading}
         error={error}
+        usersById={usersById}
         onModeChange={setAuthMode}
         onLogin={handleLogin}
         onRegister={handleRegister}
@@ -305,7 +306,7 @@ function App() {
         isFollowedByUser={isFollowedByUser}
         onUpdateProfile={handleUpdateProfile}
         selectedProfile={selectedProfile}
-        handleProfileScreenBack={() => navigate('/')}
+        handleProfileScreenBack={(target = 'home') => navigate(target === 'search' ? '/search' : '/')}
         handleClearSelectedProfile={() => dispatch(clearSelectedProfile())}
       />
     </div>

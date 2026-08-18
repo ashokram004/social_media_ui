@@ -1,6 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
-import { deletePost, searchPosts, updatePost } from '../api/postApi'
+import {
+  addComment,
+  deletePost,
+  getComments,
+  getLikes,
+  likePost,
+  searchPosts,
+  sharePost,
+  updatePost,
+} from '../api/postApi'
 import { searchUsers } from '../api/userApi'
 
 function SearchPage({ user, onBack, onOpenProfile, onLogout, onFollowToggle, isFollowingUser, isFollowedByUser, initialTab = 'all' }) {
@@ -8,8 +17,16 @@ function SearchPage({ user, onBack, onOpenProfile, onLogout, onFollowToggle, isF
   const [tab, setTab] = useState(initialTab)
   const [userResults, setUserResults] = useState([])
   const [postResults, setPostResults] = useState([])
+  const [commentsByPost, setCommentsByPost] = useState({})
+  const [commentDrafts, setCommentDrafts] = useState({})
+  const [likesByPost, setLikesByPost] = useState({})
+  const [selectedLikesPost, setSelectedLikesPost] = useState(null)
+  const usersState = useSelector((state) => state.users)
   const userMap = useSelector((state) => state.users.byId || {})
-  const allUsers = useSelector((state) => (state.users.allIds || []).map((id) => state.users.byId[id]).filter(Boolean))
+  const allUsers = useMemo(
+    () => (usersState.allIds || []).map((id) => usersState.byId[id]).filter(Boolean),
+    [usersState.allIds, usersState.byId],
+  )
   const [loading, setLoading] = useState(false)
   const [openPostMenuId, setOpenPostMenuId] = useState(null)
   const [editingPostId, setEditingPostId] = useState(null)
@@ -18,6 +35,40 @@ function SearchPage({ user, onBack, onOpenProfile, onLogout, onFollowToggle, isF
   useEffect(() => {
     setTab(initialTab)
   }, [initialTab])
+
+  useEffect(() => {
+    if (!postResults.length) {
+      setCommentsByPost({})
+      setLikesByPost({})
+      return
+    }
+
+    const loadCommentsForPosts = async () => {
+      try {
+        const results = await Promise.all(
+          postResults.map(async (post) => {
+            try {
+              const response = await getComments(post.id)
+              return [post.id, response?.data || []]
+            } catch (error) {
+              return [post.id, []]
+            }
+          }),
+        )
+
+        const mergedComments = {}
+        results.forEach(([postId, comments]) => {
+          mergedComments[postId] = comments
+        })
+
+        setCommentsByPost(mergedComments)
+      } catch (error) {
+        setCommentsByPost({})
+      }
+    }
+
+    loadCommentsForPosts()
+  }, [postResults])
 
   useEffect(() => {
     const fetchResults = async () => {
@@ -186,6 +237,146 @@ function SearchPage({ user, onBack, onOpenProfile, onLogout, onFollowToggle, isF
     }
   }
 
+  const updatePostMetrics = (postId, metrics) => {
+    setPostResults((currentPosts) =>
+      currentPosts.map((post) => {
+        if (Number(post.id) !== Number(postId)) {
+          return post
+        }
+
+        return {
+          ...post,
+          likesCount: Math.max(0, Number(post.likesCount || 0) + (metrics.likes || 0)),
+          sharesCount: Math.max(0, Number(post.sharesCount || 0) + (metrics.shares || 0)),
+          commentsCount: Math.max(0, Number(post.commentsCount || 0) + (metrics.comments || 0)),
+        }
+      }),
+    )
+  }
+
+  const openLikesModal = async (postId) => {
+    if (!postId) {
+      return
+    }
+
+    try {
+      const response = await getLikes(postId)
+      setLikesByPost((currentLikes) => ({
+        ...currentLikes,
+        [postId]: response?.data || [],
+      }))
+      setSelectedLikesPost(postId)
+    } catch (error) {
+      console.error('Load likes failed:', error)
+    }
+  }
+
+  const handleLike = async (post) => {
+    if (!post?.id) {
+      return
+    }
+
+    const currentLiked = Boolean(post.likedByMe)
+    const nextLiked = !currentLiked
+    const baseCount = Number(post.likesCount || 0)
+
+    setPostResults((currentPosts) =>
+      currentPosts.map((item) => {
+        if (Number(item.id) !== Number(post.id)) {
+          return item
+        }
+
+        return {
+          ...item,
+          likedByMe: nextLiked,
+          likesCount: Math.max(0, baseCount + (nextLiked ? 1 : -1)),
+        }
+      }),
+    )
+
+    try {
+      const response = await likePost(post.id)
+      const backendLiked = Boolean(response?.data?.liked)
+
+      if (backendLiked !== nextLiked) {
+        setPostResults((currentPosts) =>
+          currentPosts.map((item) => {
+            if (Number(item.id) !== Number(post.id)) {
+              return item
+            }
+
+            return {
+              ...item,
+              likedByMe: backendLiked,
+              likesCount: Math.max(0, baseCount + (backendLiked ? 1 : -1)),
+            }
+          }),
+        )
+      }
+
+      if (selectedLikesPost === Number(post.id)) {
+        await openLikesModal(post.id)
+      }
+    } catch (error) {
+      setPostResults((currentPosts) =>
+        currentPosts.map((item) => {
+          if (Number(item.id) !== Number(post.id)) {
+            return item
+          }
+
+          return {
+            ...item,
+            likedByMe: currentLiked,
+            likesCount: baseCount,
+          }
+        }),
+      )
+      console.error('Search like failed:', error)
+    }
+  }
+
+  const handleShare = async (post) => {
+    if (!post?.id) {
+      return
+    }
+
+    try {
+      await sharePost(post.id)
+      updatePostMetrics(post.id, { shares: 1 })
+    } catch (error) {
+      console.error('Search share failed:', error)
+    }
+  }
+
+  const handleAddComment = async (postId) => {
+    const content = (commentDrafts[postId] || '').trim()
+    if (!postId || !content) {
+      return
+    }
+
+    try {
+      const response = await addComment(postId, { content })
+      const createdComment = response?.data || {
+        id: Date.now(),
+        postId,
+        authorId: user?.id,
+        authorName: user?.displayName || user?.username || 'You',
+        content,
+        createdAt: new Date().toISOString(),
+      }
+
+      setCommentsByPost((currentComments) => ({
+        ...currentComments,
+        [postId]: [...(currentComments[postId] || []), createdComment],
+      }))
+
+      setCommentDrafts((currentDrafts) => ({ ...currentDrafts, [postId]: '' }))
+      updatePostMetrics(postId, { comments: 1 })
+    } catch (error) {
+      console.error('Search comment failed:', error)
+    }
+  }
+
   const renderPostCard = (post) => {
     const author = userMap[Number(post.authorId)] || {}
     const authorName = author.displayName || author.username || post.authorName || 'User'
@@ -256,12 +447,95 @@ function SearchPage({ user, onBack, onOpenProfile, onLogout, onFollowToggle, isF
             <p className="post-content">{post.content}</p>
             {post.imageUrl ? <img className="post-image" src={post.imageUrl} alt="Post attachment" /> : null}
             <div className="post-actions">
-              <span>♥ {Number(post.likesCount || 0)}</span>
+              <button
+                type="button"
+                className={`post-action-btn ${post.likedByMe ? 'liked' : ''}`}
+                onClick={() => handleLike(post)}
+              >
+                {post.likedByMe ? '♥' : '❤'} {Number(post.likesCount || 0)}
+              </button>
+              <button
+                type="button"
+                className="post-action-btn subtle-btn"
+                title="View liked users"
+                onClick={() => openLikesModal(post.id)}
+              >
+                👥
+              </button>
               <span>💬 {Number(post.commentsCount || 0)}</span>
-              <span>↻ {Number(post.sharesCount || 0)}</span>
+              <button type="button" className="post-action-btn" onClick={() => handleShare(post)}>
+                ↻ {Number(post.sharesCount || 0)}
+              </button>
+            </div>
+
+            <div className="comment-section">
+              <div className="comment-list">
+                {(commentsByPost[post.id] || []).map((comment) => {
+                  const commentAuthor = userMap[Number(comment.authorId)]
+                  const commentAuthorName =
+                    commentAuthor?.displayName || commentAuthor?.username || comment.authorName || 'User'
+
+                  return (
+                    <div key={comment.id || `${comment.postId}-${comment.content}`} className="comment-item">
+                      <strong>{commentAuthorName}:</strong>
+                      <span>{comment.content}</span>
+                    </div>
+                  )
+                })}
+              </div>
+
+              <div className="comment-form">
+                <input
+                  type="text"
+                  value={commentDrafts[post.id] || ''}
+                  onChange={(event) =>
+                    setCommentDrafts((currentDrafts) => ({
+                      ...currentDrafts,
+                      [post.id]: event.target.value,
+                    }))
+                  }
+                  placeholder="Write a comment"
+                />
+                <button type="button" className="primary-btn small-btn" onClick={() => handleAddComment(post.id)}>
+                  Comment
+                </button>
+              </div>
             </div>
           </>
         )}
+
+        {selectedLikesPost ? (
+          <div className="likes-modal-backdrop" onClick={() => setSelectedLikesPost(null)}>
+            <div className="likes-modal" onClick={(event) => event.stopPropagation()}>
+              <div className="likes-modal-header">
+                <h3>Likes</h3>
+                <button type="button" className="close-link" onClick={() => setSelectedLikesPost(null)}>
+                  Close
+                </button>
+              </div>
+
+              <div className="likes-list">
+                {(likesByPost[selectedLikesPost] || []).length ? (
+                  (likesByPost[selectedLikesPost] || []).map((like) => {
+                    const liker = userMap[Number(like.userId)]
+                    const likerName = liker?.displayName || liker?.username || `User ${like.userId}`
+                    return (
+                      <div key={`${like.postId}-${like.userId}`} className="like-row">
+                        <div className="avatar small">{likerName.slice(0, 2).toUpperCase()}</div>
+                        <div>
+                          <strong>{likerName}</strong>
+                          <small>@{liker?.username || 'user'}</small>
+                        </div>
+                      </div>
+                    )
+                  })
+                ) : (
+                  <div className="empty-state">No likes yet.</div>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : null}
       </article>
     )
   }

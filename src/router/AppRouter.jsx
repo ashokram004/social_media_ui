@@ -23,23 +23,25 @@ function AppRouter({
   isFollowedByUser,
   onUpdateProfile,
   selectedProfile,
+  usersById = {},
   handleProfileScreenBack,
   handleClearSelectedProfile,
   handleProfileNavigation,
 }) {
   const ProfileScreen = () => {
     const { userId } = useParams()
+    const routeUserId = userId ? Number(userId) : null
 
     const displayUser =
-      userId && Number(userId) !== Number(currentUser?.id)
-        ? selectedProfile || currentUser
+      routeUserId && Number(routeUserId) !== Number(currentUser?.id)
+        ? selectedProfile || usersById[routeUserId] || currentUser
         : currentUser
 
     return (
       <ProfilePage
         currentUser={currentUser}
         displayUser={displayUser}
-        onBack={() => handleProfileScreenBack?.()}
+        onBack={(target = 'home') => handleProfileScreenBack?.(target)}
         onOpenProfile={onOpenProfile}
         onOpenSearch={() => {
           handleClearSelectedProfile?.()
